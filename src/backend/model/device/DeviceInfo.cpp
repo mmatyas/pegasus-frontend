@@ -17,6 +17,13 @@
 
 #include "DeviceInfo.h"
 
+#include <QGuiApplication>
+
+#ifdef Q_OS_ANDROID
+#include <QtAndroid>
+#include <QtAndroidExtras/QAndroidJniObject>
+#endif
+
 #ifdef WITH_SDL_POWER
 #include <SDL.h>
 #elif defined(Q_OS_ANDROID)
@@ -97,6 +104,40 @@ DeviceInfo::DeviceInfo(QObject* parent)
     poll_battery();
     connect(&m_battery_poll, &QTimer::timeout, this, &DeviceInfo::poll_battery);
     m_battery_poll.start(30 * 1000);
+
+    read_power_menu();
+    // read it again when Pegasus is back in front, for example after turning
+    // the service on in Accessibility settings
+    connect(qGuiApp, &QGuiApplication::applicationStateChanged, this,
+        [this](Qt::ApplicationState state) {
+            if (state == Qt::ApplicationActive)
+                read_power_menu();
+        });
+}
+
+void DeviceInfo::read_power_menu()
+{
+#ifdef Q_OS_ANDROID
+    const bool on = QAndroidJniObject::callStaticMethod<jboolean>(
+        "org/pegasus_frontend/android/PowerMenuService", "isOn", "()Z");
+    if (on != m_power_menu) {
+        m_power_menu = on;
+        emit powerMenuChanged();
+    }
+#endif
+}
+
+bool DeviceInfo::openPowerMenu()
+{
+#ifdef Q_OS_ANDROID
+    const bool opened = QAndroidJniObject::callStaticMethod<jboolean>(
+        "org/pegasus_frontend/android/PowerMenuService", "open",
+        "(Landroid/content/Context;)Z", QtAndroid::androidContext().object());
+    read_power_menu();
+    return opened;
+#else
+    return false;
+#endif
 }
 
 void DeviceInfo::poll_battery()

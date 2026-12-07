@@ -30,6 +30,10 @@ class DeviceInfo : public QObject {
     Q_PROPERTY(bool batteryCharging READ batteryCharging NOTIFY batteryStatusChanged)
     Q_PROPERTY(float batteryPercent READ batteryPercent NOTIFY batteryLifeChanged)
     Q_PROPERTY(int batterySeconds READ batterySeconds NOTIFY batteryLifeChanged)
+    /// Android: true when the power menu service is turned on in
+    /// Accessibility settings (read again each time Pegasus comes back to the
+    /// front). Always false on other platforms.
+    Q_PROPERTY(bool powerMenuEnabled READ powerMenuEnabled NOTIFY powerMenuChanged)
 
 public:
     explicit DeviceInfo(QObject* parent = nullptr);
@@ -55,10 +59,17 @@ public:
     }
     float batteryPercent() const { return m_battery.percent; }
     int batterySeconds() const { return m_battery.seconds; }
+    bool powerMenuEnabled() const { return m_power_menu; }
+
+    /// Android: opens the system power menu (Power off, Restart) and returns
+    /// true. With the power menu service off, opens Accessibility settings
+    /// instead and returns false. Other platforms: does nothing, returns false.
+    Q_INVOKABLE bool openPowerMenu();
 
 signals:
     void batteryStatusChanged();
     void batteryLifeChanged();
+    void powerMenuChanged();
 
 private slots:
     void poll_battery();
@@ -66,5 +77,8 @@ private slots:
 private:
     QTimer m_battery_poll;
     BatteryInfo m_battery;
+    bool m_power_menu = false;
+
+    void read_power_menu();
 };
 } // namespace model
