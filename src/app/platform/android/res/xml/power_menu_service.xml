@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The power menu service (PowerMenuService.java). It only opens Android's
+     power menu when a theme asks: no event types, no window content, no
+     gestures, keys or anything else. -->
+<accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
+    android:description="@string/power_menu_service_description"
+    android:summary="@string/power_menu_service_summary"
+    android:accessibilityFeedbackType="feedbackGeneric"
+    android:accessibilityFlags="flagDefault"
+    android:canRetrieveWindowContent="false"
+    android:notificationTimeout="0" />
