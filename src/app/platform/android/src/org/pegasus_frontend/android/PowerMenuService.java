@@ -42,6 +42,7 @@ public class PowerMenuService extends AccessibilityService {
 
     @Override
     protected void onServiceConnected() {
+        super.onServiceConnected();
         s_running = this;
         Log.i(TAG, "Power menu service: on");
     }
@@ -60,9 +61,11 @@ public class PowerMenuService extends AccessibilityService {
         super.onDestroy();
     }
 
+    // onAccessibilityEvent and onInterrupt are abstract in AccessibilityService,
+    // so they must be overridden; there is no parent implementation to call.
+    // This service asks for no events, so neither has anything to do.
     @Override
     public void onAccessibilityEvent(AccessibilityEvent event) {
-        // none asked for
     }
 
     @Override
