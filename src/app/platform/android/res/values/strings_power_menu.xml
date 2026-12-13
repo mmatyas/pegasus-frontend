@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The power menu service, as Android's Accessibility settings show it -->
+    <string name="power_menu_service_label">Pegasus power menu</string>
+    <string name="power_menu_service_summary">Lets themes open the power menu</string>
+    <string name="power_menu_service_description">When you choose Power in a Pegasus theme, this opens Android\'s power menu (Power off, Restart), the same menu holding the power button shows. That\'s all it does: it doesn\'t read what\'s on your screen, doesn\'t see what you type or tap, and doesn\'t act on its own. Turn it off here at any time.</string>
+</resources>
