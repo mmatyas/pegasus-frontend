@@ -54,9 +54,17 @@ target_sources(pegasus-backend PRIVATE
     keys/Keys.h
     memory/Memory.cpp
     memory/Memory.h
-        secondary/SecondaryScreen.cpp
-        secondary/SecondaryScreen.h
+    secondaryscreen/SecondaryScreen.cpp
+    secondaryscreen/SecondaryScreen.h
+    secondaryscreen/SecondaryScreenRenderer.cpp
+    secondaryscreen/SecondaryScreenRenderer.h
 )
+
+# On Qt 6, the secondary screen renderer uses QRhi, which is part of the private API
+if(Qt6_FOUND)
+    find_package(Qt6 COMPONENTS GuiPrivate REQUIRED)
+    target_link_libraries(pegasus-backend PRIVATE Qt6::GuiPrivate)
+endif()
 
 
 # Select gamepad implementation

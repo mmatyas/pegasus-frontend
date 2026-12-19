@@ -29,32 +29,32 @@ import android.content.pm.ResolveInfo;
 import android.content.res.Resources;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
+import android.graphics.Point;
 import android.graphics.drawable.BitmapDrawable;
 import android.graphics.drawable.Drawable;
+import android.hardware.display.DisplayManager;
 import android.net.Uri;
 import android.os.BatteryManager;
 import android.os.Build;
 import android.os.Environment;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.storage.StorageManager;
 import android.os.storage.StorageVolume;
 import android.provider.Settings;
+import android.view.Display;
 import androidx.core.content.FileProvider;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedList;
 import java.util.List;
-import android.hardware.display.DisplayManager;
-import android.view.Display;
-import java.nio.ByteBuffer;
-import java.nio.ByteOrder;
 import java.util.concurrent.atomic.AtomicBoolean;
-import android.graphics.Point;
-import android.os.Handler;
-import android.os.Looper;
 
 
 public class MainActivity extends org.qtproject.qt5.android.bindings.QtActivity {
@@ -204,8 +204,8 @@ public class MainActivity extends org.qtproject.qt5.android.bindings.QtActivity 
 
     public static void rememberGrantedPath(Uri uri) {
         m_self
-                .getContentResolver()
-                .takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            .getContentResolver()
+            .takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
     }
 
 
@@ -238,8 +238,8 @@ public class MainActivity extends org.qtproject.qt5.android.bindings.QtActivity 
         final int batLevel = batIntent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1);
         final int batScale = batIntent.getIntExtra(BatteryManager.EXTRA_SCALE, -1);
         final float batPercent = (batLevel >= 0 && batScale > 0)
-                ? batLevel / (float) batScale
-                : Float.NaN;
+            ? batLevel / (float) batScale
+            : Float.NaN;
 
         return new BatteryInfo(hasBattery, batPlugged, batCharged, batPercent);
     }
@@ -289,9 +289,9 @@ public class MainActivity extends org.qtproject.qt5.android.bindings.QtActivity 
 
     public static String toContentUri(String path) {
         final Uri uri = FileProvider.getUriForFile(
-                m_self,
-                m_self.getPackageName() + ".files",
-                new File(path));
+            m_self,
+            "org.pegasus_frontend.android.files",
+            new File(path));
         return uri.toString();
     }
 

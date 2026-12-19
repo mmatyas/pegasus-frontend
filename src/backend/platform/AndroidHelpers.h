@@ -18,8 +18,8 @@
 #pragma once
 
 #include <QString>
-#include <QImage>
-#include <QByteArray>
+
+class QImage;
 
 
 namespace android {

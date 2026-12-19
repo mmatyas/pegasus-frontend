@@ -17,6 +17,7 @@
 
 #include "SecondaryScreen.h"
 
+#include "SecondaryScreenRenderer.h"
 #include "Log.h"
 #include "imggen/BlurhashProvider.h"
 
@@ -31,17 +32,13 @@
 #include <QMouseEvent>
 #include <QMutex>
 #include <QMutexLocker>
-#include <QOffscreenSurface>
-#include <QOpenGLContext>
-#include <QOpenGLFramebufferObject>
 #include <QQmlComponent>
 #include <QQmlContext>
 #include <QQmlEngine>
 #include <QQuickItem>
-#include <QQuickRenderControl>
 #include <QQuickWindow>
-#include <QSurfaceFormat>
 #include <QWindow>
+#include <memory>
 
 #ifdef Q_OS_ANDROID
 #include <jni.h>
@@ -84,7 +81,7 @@ void SecondaryScreen::setApi(QObject* api)
 bool SecondaryScreen::available() const
 {
 #ifdef Q_OS_ANDROID
-    return android::has_secondary_display();
+    return SecondaryScreenRenderer::isSupported() && android::has_secondary_display();
 #else
     return false;
 #endif
@@ -117,34 +114,19 @@ void SecondaryScreen::load(const QUrl& qml_file)
         return;
     }
 
-    // 1. Offscreen OpenGL context
-    QSurfaceFormat fmt;
-    fmt.setDepthBufferSize(16);
-    fmt.setStencilBufferSize(8);
-
-    m_gl = new QOpenGLContext(this);
-    m_gl->setFormat(fmt);
-    if (!m_gl->create()) {
-        Log::warning(LOGMSG("Secondary screen: could not create the OpenGL context"));
+    // 1. Offscreen rendering (the graphics API specific part)
+    m_renderer = new SecondaryScreenRenderer(this);
+    connect(m_renderer, &SecondaryScreenRenderer::updateRequested, this, [this] { m_dirty = true; });
+    if (!m_renderer->create(QSize(m_display_width, m_display_height))) {
         hide();
         return;
     }
 
-    m_gl_surface = new QOffscreenSurface();
-    m_gl_surface->setFormat(m_gl->format());
-    m_gl_surface->create();
-
-    // 2. Render control + window (never shown)
-    m_rc = new QQuickRenderControl(this);
-    connect(m_rc, &QQuickRenderControl::sceneChanged, this, [this] { m_dirty = true; });
-    connect(m_rc, &QQuickRenderControl::renderRequested, this, [this] { m_dirty = true; });
-    m_window = new QQuickWindow(m_rc);
-    m_window->setGeometry(0, 0, m_display_width, m_display_height);
-
-    // 3. QML engine
+    // 2. QML engine. It is separate from the one of the main window, because that one
+    // is destroyed while a game is running (and rebuilt after it), but this one is not.
     m_engine = new QQmlEngine(this);
     if (!m_engine->incubationController())
-        m_engine->setIncubationController(m_window->incubationController());
+        m_engine->setIncubationController(m_renderer->window()->incubationController());
 
     m_engine->addImportPath(QStringLiteral("lib/qml"));
     m_engine->addImportPath(QStringLiteral("qml"));
@@ -158,7 +140,7 @@ void SecondaryScreen::load(const QUrl& qml_file)
         m_engine->rootContext()->setContextProperty(QStringLiteral("Api"), m_api);
     }
 
-    // 4. Load the QML
+    // 3. Load the QML
     QQmlComponent component(m_engine, qml_file);
     if (component.isError()) {
         Log::warning(LOGMSG("Secondary screen: QML load failed: %1").arg(component.errorString()));
@@ -178,20 +160,8 @@ void SecondaryScreen::load(const QUrl& qml_file)
         hide();
         return;
     }
-    root_item->setParentItem(m_window->contentItem());
-    root_item->setSize(QSizeF(m_display_width, m_display_height));
+    m_renderer->setContent(root_item);
     m_root_item = root_item;
-
-    // 5. Initialize the scene graph on the offscreen context, with an FBO target
-    if (!m_gl->makeCurrent(m_gl_surface)) {
-        Log::warning(LOGMSG("Secondary screen: makeCurrent failed"));
-        hide();
-        return;
-    }
-    m_rc->initialize(m_gl);
-    m_fbo = new QOpenGLFramebufferObject(QSize(m_display_width, m_display_height), QOpenGLFramebufferObject::CombinedDepthStencil);
-    m_window->setRenderTarget(m_fbo);
-    m_gl->doneCurrent();
 
     {
         QMutexLocker lock(&g_mutex);
@@ -207,35 +177,20 @@ void SecondaryScreen::load(const QUrl& qml_file)
 
 void SecondaryScreen::pushFrame()
 {
-    if (!m_active || !m_rc || !m_gl || !m_fbo)
-        return;
-    if (!m_dirty)
+    if (!m_active || !m_renderer || !m_dirty)
         return;
     m_dirty = false;
 
-    if (!m_gl->makeCurrent(m_gl_surface)) {
-        m_dirty = true;  // retry on the next tick
-        Log::warning(LOGMSG("Secondary screen: makeCurrent failed while rendering"));
-        return;
-    }
-
-    m_rc->polishItems();
-    m_rc->sync();
-    m_rc->render();
-    m_window->resetOpenGLState();
-
-    const QImage frame = m_fbo->toImage();
-    m_gl->doneCurrent();
-
+    const QImage frame = m_renderer->render();
     if (frame.isNull()) {
-        Log::warning(LOGMSG("Secondary screen: empty frame"));
+        // not retried right away (would flood the log); the next scene change tries again
+        Log::warning(LOGMSG("Secondary screen: could not render a frame"));
         return;
     }
 
 #ifdef Q_OS_ANDROID
-    // QImage ARGB32_Premultiplied -> the byte order Android's ARGB_8888 expects (R,G,B,A)
-    const QImage rgba = frame.convertToFormat(QImage::Format_RGBA8888_Premultiplied);
-    if (!android::secondary_push_frame(rgba))
+    // The frame is RGBA8888, the byte order Android's ARGB_8888 bitmaps expect
+    if (!android::secondary_push_frame(frame))
         m_dirty = true;  // dropped (the Android side is busy): try again on the next tick
 #endif
 }
@@ -267,29 +222,11 @@ void SecondaryScreen::teardown(bool dismiss_presentation)
         emit activeChanged();
     }
 
-    // Order matters: window (and its items) first, then the engine,
-    // then the GL resources with the context current.
-    delete m_window;
-    m_window = nullptr;
+    // The items first (they are owned by the renderer), then the engine
+    delete m_renderer;
+    m_renderer = nullptr;
     delete m_engine;
     m_engine = nullptr;
-
-    if (m_gl && m_gl_surface && m_gl->makeCurrent(m_gl_surface)) {
-        if (m_rc)
-            m_rc->invalidate();
-
-        delete m_fbo;
-        m_fbo = nullptr;
-        m_gl->doneCurrent();
-    }
-    delete m_fbo;  // no-op if already deleted above
-    m_fbo = nullptr;
-    delete m_rc;
-    m_rc = nullptr;
-    delete m_gl_surface;
-    m_gl_surface = nullptr;
-    delete m_gl;
-    m_gl = nullptr;
 
 #ifdef Q_OS_ANDROID
     if (dismiss_presentation)
@@ -336,7 +273,7 @@ void SecondaryScreen::postTouch(int action, float x, float y)
 
 void SecondaryScreen::injectTouch(int action, float x, float y)
 {
-    if (!m_active || !m_window)
+    if (!m_active || !m_renderer)
         return;
 
     QEvent::Type type;
@@ -358,7 +295,7 @@ void SecondaryScreen::injectTouch(int action, float x, float y)
 
     const QPointF pos(x, y);
     QMouseEvent event(type, pos, pos, pos, button, buttons, Qt::NoModifier);
-    QCoreApplication::sendEvent(m_window, &event);
+    QCoreApplication::sendEvent(m_renderer->window(), &event);
 }
 
 bool SecondaryScreen::eventFilter(QObject* watched, QEvent* event)
@@ -368,13 +305,18 @@ bool SecondaryScreen::eventFilter(QObject* watched, QEvent* event)
     if (event->type() != QEvent::KeyPress && event->type() != QEvent::KeyRelease)
         return false;
     // Only the window-level delivery: the items of the main window get the same event afterwards
-    if (!qobject_cast<QWindow *>(watched))
+    if (!qobject_cast<QWindow*>(watched))
         return false;
 
     // The offscreen window never gets real input focus, so the copy is addressed to the
     // root item directly. The original event continues to the main window as usual.
-    QKeyEvent copy(*static_cast<QKeyEvent *>(event));
+#if QT_VERSION < QT_VERSION_CHECK(6, 0, 0)
+    QKeyEvent copy(*static_cast<QKeyEvent*>(event));
     QCoreApplication::sendEvent(m_root_item, &copy);
+#else
+    const std::unique_ptr<QEvent> copy(event->clone());
+    QCoreApplication::sendEvent(m_root_item, copy.get());
+#endif
     return false;
 }
 

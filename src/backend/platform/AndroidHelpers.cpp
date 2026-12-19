@@ -24,8 +24,8 @@
 #include <QtAndroidExtras/QAndroidIntent>
 #include <QtAndroidExtras/QAndroidJniEnvironment>
 #include <QtAndroidExtras/QAndroidJniObject>
-#include <QUrl>
 #include <QImage>
+#include <QUrl>
 #include <cstring>
 
 

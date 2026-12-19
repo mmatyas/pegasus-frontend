@@ -21,6 +21,13 @@
 /// - Touches on the secondary screen are delivered to the QML as mouse events.
 /// - Key events (keyboard and gamepad) are also delivered, as a copy, to the
 ///   root item of the secondary QML; the main window receives them as usual.
+///
+/// Why not a regular QML Window on the second QScreen: on Android, Qt 5 exposes only
+/// the primary display as a QScreen. Qt 6 does list every display as a QScreen, but
+/// it still attaches every top-level window to the layout of the Activity, which
+/// lives on the primary display. Showing content on another display requires an
+/// Android Presentation (or a second Activity), which Qt doesn't create.
+/// The rendering part is in SecondaryScreenRenderer.
 
 #pragma once
 
@@ -30,15 +37,12 @@
 #include <QUrl>
 
 class QEvent;
-class QOffscreenSurface;
-class QOpenGLContext;
-class QOpenGLFramebufferObject;
 class QQmlEngine;
 class QQuickItem;
-class QQuickRenderControl;
-class QQuickWindow;
 
 namespace model {
+class SecondaryScreenRenderer;
+
 class SecondaryScreen : public QObject {
     Q_OBJECT
 
@@ -67,11 +71,11 @@ public:
 
     static void postDisplaysChanged();
 
-    signals:
-        void availableChanged();
-        void activeChanged();
-        void displayChanged();
-        void gameChanged();
+signals:
+    void availableChanged();
+    void activeChanged();
+    void displayChanged();
+    void gameChanged();
 
 protected:
     bool eventFilter(QObject* watched, QEvent* event) override;
@@ -86,12 +90,8 @@ private:
 
     QObject* m_api = nullptr;
     QQmlEngine* m_engine = nullptr;
-    QQuickWindow* m_window = nullptr;
-    QQuickItem* m_root_item = nullptr;
-    QQuickRenderControl* m_rc = nullptr;
-    QOpenGLContext* m_gl = nullptr;
-    QOffscreenSurface* m_gl_surface = nullptr;
-    QOpenGLFramebufferObject* m_fbo = nullptr;
+    SecondaryScreenRenderer* m_renderer = nullptr;
+    QQuickItem* m_root_item = nullptr;  // owned by the renderer
     QTimer m_frame_timer;
     QTimer m_display_debounce;
     QPointer<QObject> m_game;

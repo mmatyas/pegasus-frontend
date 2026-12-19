@@ -31,7 +31,7 @@ ApiObject::ApiObject(const backend::CliArgs&, QObject* parent)
     connect(&m_memory, &model::Memory::dataChanged,
             this, &ApiObject::memoryChanged);
 
-    m_secondary.setApi(this);
+    m_secondaryScreen.setApi(this);
 }
 
 void ApiObject::clearGameData()
@@ -123,5 +123,7 @@ void ApiObject::onLocaleChanged()
 void ApiObject::onThemeChanged(QString theme_dir)
 {
     m_memory.changeTheme(theme_dir);
+    // The content on the secondary screen belongs to the previous theme
+    m_secondaryScreen.hide();
 }
 } // namespace model
